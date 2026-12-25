@@ -1,0 +1,7 @@
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.wav binary
+*.form binary
+*.sh text eol=lf
+*.py text eol=lf
+words/*.txt text eol=lf

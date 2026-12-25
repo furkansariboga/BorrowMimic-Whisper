@@ -1,0 +1,58 @@
+# Turkish. What a phrase asks for and what it says, found with regular expressions on simplified text:
+# lower case, no punctuation, no accents (ç c, ğ g, ı i, ö o, ş s, ü u). Save as UTF-8. A file such as de.txt adds a language.
+
+# The first line that fits counts. "close" lists short sentences that are recognized with one wrong letter in five.
+[asks]
+real = gercek mis+in|gercek mi|sahte|mimi[kc]|taklit|robot|sen misin|gercekten misin|kanitla
+who = kimsin|kim o\b|kim var
+jump = zipla
+crouch = \b[ei]gil|\beyil|comel
+light = fener|isig
+money = kac (para|dolar|tane)|ne kadar|topladik mi|para lazim
+where = nerede|nerde|nereye git|hangi oda
+wait = \bbekle(yin|sene|r mis\w+)?\b|\bdur(un|sana)?\b|\bgitme|birakma|orada kal|burada kal
+show = ne buldun|buldun mu|goster
+help = yardim|kurtar|imdat
+monster = canavar|\bkac kac|^(hadi |cabuk )?kac( hadi| cabuk)?$|arkanda|arkana bak|\bkacin|saklan|geliyor(lar)?$
+carry = \btasi(yalim|r mis\w+|sana)?\b|\btut|kaldir|arabay?a koy
+come = \bgel\b|\bgelir mis|yanima|gelsene|\bgelin|\bburaya|takip et|gidelim|\bhadi\b
+okay = iyi mis|canin (kac|ne)|nasilsin|naber|ne haber|napiyorsun|ne yapiyorsun
+thanks = tesekkur|sag ?ol|eyvallah
+sorry = pardon|ozur|kusura
+greet = selam|merhaba
+yesno = \bm[iu](yiz|yim|sin|siniz|sun|sunuz|ydi|ydu)?\b
+question = kac kisi|\bneden|\bniye|\bnasil|\bne\b|\bkim\b|\bhangi
+
+[close]
+where = neredesin|hangiodadasin
+come = burayagel|burayagelsene|gelsene
+jump = ziplasana|ziplarmisin|ziplabakayim|haydizipla
+crouch = egilsene|yereegil|hemenegil|comelcabuk|comelsene
+light = fenerikapat|fenerinikapat|isigikapat|isiginikapat|isigisondur
+wait = benibekle|birdakika|durbirdakika
+monster = kackackac|saklancabuk
+help = yardimet
+
+# Every line that fits counts.
+[says]
+yes = ^(evet|aynen|he|hee|tabii?|var|olur|dogru|kesin)\b
+no = ^(hayir|yok|yo|olmaz|istemem)\b|yok (ya|bir sey|hayir)
+ok = \btamam|\bolur\b|^(peki|oke?y?|aynen)\b
+here = \bburad?ayi[mz]|\bbur(da|adayim|dayim|dayiz)|\w(da|de|ta|te)y(im|iz)\b|\bburasi|yanindayi
+coming = geliyorum|geliyoruz|geldim|geldik|bekle geliyorum
+waiting = bekliyorum|bekliyoruz|bekledim
+fine = \biyiyi[mz]|iyi(yim)? ya|bir sey(im)? yok|bomba gibi
+ill = canim (az|yok|bitti|kalmadi)|sarjim|oluyorum|olucem|olecegim|yaralandim|vuruldum
+unknown = bilmiyorum|bilmem|ne bileyim|emin degil|galiba
+me = \bbenim\b|\bbenim ya|ben(im)? iste
+welcome = rica ederim|bir sey degil|ne demek
+forgive = sorun (yok|degil)|onemli degil|bosver|olur oyle
+heavy = \bagir\b|tasiyamam|kaldiramiyorum
+money = \bpara|dolar|\bbin\b|\bbinlik
+look = \bbak(sana|in|sene)?\b|suna bak|buldum
+what = ^(ne|efendim|ha|nasil|anlamadim|duymadim)( ya| dedin)?$|duyamadim|ne dedin
+fear = canavar|\bkac(in|alim)?\b|saklan|geliyor|korku|arkanda|\blan\b
+hurry = cabuk|\bhadi\b|acele|kosun?\b|hizli
+hello = selam|merhaba|naber|n ?aber
+alone = kimse (yok|var)|neredesiniz|kayboldum|yalniz|tek basima|ses verin
+truck = kamyon|arabaya don

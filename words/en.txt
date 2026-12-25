@@ -1,0 +1,57 @@
+# English. What a phrase asks for and what it says, found with regular expressions on simplified text:
+# lower case, no punctuation, no apostrophes, no accents. Save as UTF-8. A file such as de.txt adds a language.
+
+# The first line that fits counts. "close" lists short sentences that are recognized with one wrong letter in five.
+[asks]
+real = (are|r) (you|u) real|are you (a|the) |fake|mimic|robot|is that (really )?you|prove
+who = who are you|who is (that|there)|whos (that|there)
+jump = ^(\w+ ){0,3}jump
+crouch = crouch|\bduck
+light = your flashlight|your light|the (flash)?light o(n|ff)
+money = how much|how many|need more money
+where = where are|where re|where r |which room
+wait = \bwait\b|\bstop\b|stay (here|there)|dont go
+show = what did you find|did you find|show me
+help = \bhelp
+monster = monster|\brun\b|\bhide\b|its coming
+carry = \bcarry|grab (this|that|it)|\blift
+come = come (here|on|over|with)|follow me|over here|lets go
+okay = you (okay|ok|alright|good)|how are you|whats up|what are you doing
+thanks = thank|\bthx
+sorry = sorry|my bad
+greet = ^(hi|hello|hey)\b
+yesno = ^(do|does|did|is|are|can|could|will|should|have|has|shall) 
+question = ^(what|why|how|who|when|which)\b
+
+[close]
+where = whereareyou
+come = comeoverhere|comewithme
+jump = canyoujump
+crouch = crouchdown
+light = turnoffyourlight|turnyourlightoff
+wait = waitforme
+real = areyoureal
+
+# Every line that fits counts.
+[says]
+yes = ^(yes|yeah|yep|yup|sure|of course|definitely|i do|i did|i am)\b
+no = ^(no|nope|nah|never)\b
+ok = \b(okay|ok|alright|all right|got it|fine|will do)\b
+here = (im|i am|we re|were|we are) (over )?(here|in|at|by|near|behind|upstairs|downstairs|next)|^(over )?here\b|right here
+coming = coming|on my way|be right there|almost there|omw
+waiting = im waiting|i am waiting|we re waiting|ill wait
+fine = (im|i am) (fine|good|okay|ok|alright)|all good|not bad
+ill = low on (health|energy)|almost dead|im dying|im hurt|i got hit|one (hit|hp)
+unknown = dont know|no idea|not sure|dunno|maybe
+me = its me|it is me|just me
+welcome = youre welcome|no problem|anytime
+forgive = its (okay|ok|fine)|no worries|no problem|never ?mind|dont worry
+heavy = heavy|cant (lift|carry)|cannot (lift|carry)
+money = money|dollar|thousand|\bk\b|\bbucks
+look = \blook\b|check this|found (it|this|something|one)
+what = ^(what|huh|pardon|sorry what|say (that )?again)$|cant hear|didnt hear
+fear = monster|\brun\b|\bhide\b|coming|behind (you|us|me)|oh (no|god|my god|shit)|scared
+hurry = hurry|quick|lets go|come on|\bfast(er)?\b
+hello = ^(hi|hello|hey)\b|whats up
+alone = anybody|anyone|where (are|is) (you|everyone|everybody)|im lost|alone
+truck = truck

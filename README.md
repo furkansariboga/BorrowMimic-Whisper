@@ -1,0 +1,140 @@
+# BorrowMimic-Whisper
+
+A mod for R.E.P.O. A new enemy walks around as one of your teammates: same colours, cosmetics, flashlight and name.
+When it talks, you hear what that teammate really said earlier in this match, at a moment that fits. Nothing is synthesized.
+Then the teammate opens up into one of several monsters and hunts you.
+
+![Lure climbs out of a teammate](https://raw.githubusercontent.com/furkansariboga/BorrowMimic-Whisper/main/media/lure.jpg)
+
+**Status: early version (0.2.0).** It was tested on one computer in the real game, with a stand-in player and recorded voices.
+Not tested yet: a match between several computers, a live microphone, a Mac, and the whole 490 MB download in one go (a small part of it was). Please report what goes wrong.
+
+This is [BorrowMimic](https://github.com/furkansariboga/BorrowMimic) with a speech recognizer (Whisper), so the mimic understands what you say to it. It is meant for advanced users:
+it is not on Thunderstore, you install it by hand, and updates do not come by themselves. If you are not sure, take [BorrowMimic from Thunderstore](https://thunderstore.io/c/repo/p/asilfurkan/BorrowMimic/).
+
+> **Install only one of the three mimic mods**: BorrowMimic, BorrowMimic-Whisper or [EchoMimic](https://github.com/furkansariboga/EchoMimic) (new sentences with a copied voice).
+> They have the same monsters. Everybody in the room needs the same one in the same version.
+
+It needs no graphics card. Only whoever hosts gets the speech model (a download of 490 MB, once). Without it the mod works, too, only that the mimic does not understand words.
+
+## The monsters
+
+Each mimic becomes one of these by chance. All thirteen are original work.
+
+| Monster | What it does |
+|---|---|
+| **Harrow** | Opens up into a gunner and fires bursts from 3 to 10 metres. |
+| **Stilts** | Rises on long legs and stabs from above. |
+| **Snapjaw** | Splits into one large mouth and bites. |
+| **Lure** | Climbs out of the open head and keeps the empty teammate on its tail as bait. |
+| **Choir** | A heap of everyone it has copied, walking on six hands. |
+| **Glove** | The teammate was a finger puppet. A huge hand walks on its fingertips below it. |
+| **Gyre** | The spine grows into a wheel that rolls around the teammate's head. |
+| **Brood** | A hollow shell, carried by small creatures that rebuild the teammate wrongly. |
+| **Sump** | The teammate leaks and sinks, and something without legs stands up out of the pool. |
+| **Knell** | A bell of bone and skin on three thin legs. The teammate hangs inside and is the clapper. |
+| **Peel** | The smile goes all the way round and down, until the body is one long spring. |
+| **Tallow** | Burns down like a candle, very slowly, and still talks. |
+| **Nestling** | Opens like a nesting doll. There is one more inside, and one more. |
+
+## How the voice works
+
+1. **Recording.** While you play a level, your game cuts what you say into phrases of up to 7 seconds. It uses the microphone sound the game itself transmits.
+   Noisy phrases are left out, and so is everything dead players say.
+2. **The situation.** With each phrase it notes what happened in the 4 seconds before, meanwhile, and in the 4 seconds after: being hurt, a monster and which one,
+   something valuable picked up, carried or broken and what it was, a teammate who arrived, left, died or is low on health, being alone, somebody talking, running, crouching, light off,
+   the truck, an extraction point. It also notes whether you shouted, and who was close enough to hear you.
+3. **Choosing.** When a mimic wants to say something, the host compares its situation with those of all phrases of the player it looks like, and takes one of the best.
+   - What you shouted when something hit you comes back when somebody hits the mimic. What you said about one kind of monster comes back near that kind.
+   - When you talk to it, it answers with a phrase whose words fit: best what that teammate really answered when somebody asked the same,
+     else something like "I'm coming" or "okay" from another moment.
+   - Out of sight it calls with words that were said alone, best those that somebody answered.
+   - **When nothing fits, it keeps quiet.**
+   - It does not use a phrase within 45 seconds, repeats none within 10 minutes, and avoids phrases that somebody near has heard in the last 5 minutes.
+4. **Playing.** Everybody near hears it, except the player it belongs to while they are alive: you would know at once that it was not you. Once the monster is out, everybody hears it.
+
+5. **Understanding.** A speech recognizer (Whisper) on the host's own PC writes down what is said. It knows Turkish and English; `words/tr.txt` and `words/en.txt` list
+   what the mimic understands, and a file such as `words/de.txt` adds a language. Ask it to wait, to come, to jump, to crouch or to turn off its light, and it may well do so.
+   It takes one to two seconds until it reacts.
+
+There is no language model. The mimic knows some subjects and no more, so now and then an answer is odd.
+At the start of a match it has little to say. It says more the more you talk.
+
+## How the mimic behaves
+
+- **Disguise.** It copies a player who is far away or dead. If that player comes close, it walks off and takes another look when nobody can see it.
+- **Acting.** It keeps a player company, carries light valuables, jumps, rarely crouches, now and then crawls under a table, hides from monsters and
+  switches its flashlight. It asks one player to come along or goes ahead and calls. These are fixed rules.
+- **Calling unseen.** Now and then it calls from behind a wall or a door, or beyond the fog, with its light off. It attacks when one player comes to the voice alone.
+- **Last words.** It transforms after 20 seconds next to a player (`TransformAfter`). Before that it stands still for some seconds while its voice sinks and crackles.
+  That is the time to run.
+- **After that.** The monster goes on with the same voice, and more often, as it has nothing to hide: that player's screams while it hunts and strikes, and what they said
+  when they were lost or hurt while it walks around and lures you. Sometimes the voice sounds right, sometimes it does not. Here any phrase is better than silence.
+  From then on the player it belongs to hears it, too.
+- **Body.** The mod builds the mimic's body from one of the game's own enemies as it is installed on your PC. No game files are included here.
+
+## Install
+
+**Everybody in the room** does this, with the same version:
+
+1. In r2modman (or another mod manager) make a profile for R.E.P.O. and install [BepInExPack](https://thunderstore.io/c/repo/p/BepInEx/BepInExPack/) and
+   [REPOLib](https://thunderstore.io/c/repo/p/Zehs/REPOLib/). They do not come along by themselves.
+2. Remove or turn off BorrowMimic and EchoMimic in that profile.
+3. Download `BorrowMimic-Whisper-<version>.zip` from the [releases](https://github.com/furkansariboga/BorrowMimic-Whisper/releases) (140 MB). Do not take "Source code".
+4. Open the profile's folder (r2modman: *Settings > Browse profile folder*) and in it `BepInEx/plugins`. Make a folder `BorrowMimic-Whisper` there.
+5. Open the zip and copy everything that is inside its `plugins` folder into that new folder. `BorrowMimicWhisper.dll`, `forms`, `voice`, `words` and the two `runtime-…` files must lie
+   directly in it. Do not unpack the `runtime-…` files.
+6. Start the game with *Start modded*. The first time, a question in the main menu asks whether the mimic may use your voice.
+
+To update, delete the folder `BorrowMimic-Whisper` and repeat steps 3 to 5.
+
+Settings are in `BepInEx/config/asilfurkan.BorrowMimicWhisper.cfg`. `LevelChance` (100 %) decides how often a level has a mimic.
+
+### Mac (Apple silicon, CrossOver)
+
+1. Follow the steps above with r2modman inside the CrossOver bottle. It is the same zip.
+2. In CrossOver select the bottle, open *Wine Configuration*, tab *Libraries*, type `winhttp`, press *Add*, then *Apply*. Without this the game starts without any mods.
+3. *System Settings > Privacy & Security > Microphone*: allow CrossOver.
+
+Joining and hosting work the same way as on Windows. This has not been tried on a real Mac yet.
+
+### The speech recognizer
+
+Only the host needs it, and it sets itself up: the first time you host, the game unpacks the program that comes with the mod and downloads the Whisper model from
+huggingface.co in the background (490 MB, checked with its checksum). Both go to `%LOCALAPPDATA%\BorrowMimicWhisper`; delete that folder when you remove the mod.
+It runs on the processor with low priority, with 4 threads (`CpuThreads`), and needs about 1 GB of memory during a match. `UnderstandWords = false` turns it off, `DownloadModel = false` only the download.
+
+## Privacy
+
+Your voice is personal. Tell the people you play with that this mod records them.
+
+- Only your own microphone is used, only in a level, and only while the game itself would transmit it.
+- Before you have answered the question in the main menu, nothing is recorded. `ShareMyVoice = false` keeps your voice out, also in the middle of a match:
+  then everybody's game drops what it has of you.
+- Phrases go to the players in your room through the game's own network connection, and nowhere else. A phrase is sent once, about 3 KB for each second.
+  Players who join later get the earlier ones from the host.
+- The host's PC writes down what the players say to find a fitting answer. The text stays in the memory of that PC and is never shown, sent, or written to the log.
+- The recordings stay in memory and are never written to disk. They are dropped when the match ends, when you leave, or when the player they belong to leaves.
+
+## Build
+
+    dotnet build src -c Release -o dist/build -p:RepoLibDll=<path to REPOLib.dll>
+    dotnet run --project tests/Choice
+
+Needs the .NET 8 SDK. Set `REPO_GAME_DIR` if the game is not in the default Steam folder. The second line tests the rules that choose a phrase.
+
+The voice program for the package (Python with faster-whisper) is not in the repository. Its parts and their licences are listed in [voice/licences](https://github.com/furkansariboga/BorrowMimic-Whisper/blob/main/voice/licences/README.md).
+
+## Licence
+
+Copyright (C) 2026 asilfurkan
+
+BorrowMimic-Whisper is free software under the [GNU GPL, version 3](https://github.com/furkansariboga/BorrowMimic-Whisper/blob/main/LICENSE) or later, with a permission to use it together with the game
+([additional terms](https://github.com/furkansariboga/BorrowMimic-Whisper/blob/main/ADDITIONAL-TERMS.md)). You may read, change and share it. Whoever shares a changed version must publish its source under the
+same licence, keep the author's name and use another name for it.
+
+- The monsters in `forms` (models, movements, textures and sounds) are original work, generated by our own scripts, and are under the same licence.
+- The repository contains no game files, no files from other mods and no recordings of people.
+- The idea of repeating real recordings at fitting moments is known from other games. No code, files or names of them are used.
+- The code, models, textures and sounds were made with the help of AI tools.
+- Thanks to REPOLib by Zehs, BepInEx, HarmonyX, faster-whisper by SYSTRAN and Whisper by OpenAI.
