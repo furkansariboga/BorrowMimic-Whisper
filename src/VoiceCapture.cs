@@ -137,6 +137,7 @@ namespace BorrowMimic
             }
             while (Finished.TryDequeue(out _)) { }
             _said.Clear();
+            _mimicVoice.Clear();
             Around.Clear();
         }
 
@@ -162,6 +163,7 @@ namespace BorrowMimic
             // Between two matches in the same room: what was said belongs to the last one.
             if (SemiFunc.RunIsLobbyMenu()) { if (_said.Count > 0) Clear(); return; }
             Around.Watch(me);
+            Listen(me);
             CloseWhenSilent();
             bool talking = _enabled && _talking && !me.isDisabled;
             // The host forgets after 8 seconds, so a long story needs a reminder.
@@ -175,6 +177,26 @@ namespace BorrowMimic
             if (_said.Count > 0 && Time.time > _said.Peek().To + Scene.Span) Keep(me, _said.Dequeue());
         }
 
+        // When a mimic could be heard here. Without headphones the microphone picks it up, and its phrase would come back as a new one of this player.
+        private readonly List<Vector2> _mimicVoice = new List<Vector2>();
+
+        private void Listen(PlayerAvatar me)
+        {
+            if (!Mimic.AnyVoiceNear(me.transform.position, 25f)) return;
+            int last = _mimicVoice.Count - 1;
+            if (last >= 0 && Time.time - _mimicVoice[last].y < 0.3f) _mimicVoice[last] = new Vector2(_mimicVoice[last].x, Time.time);
+            else _mimicVoice.Add(new Vector2(Time.time, Time.time));
+            if (_mimicVoice.Count > 20) _mimicVoice.RemoveAt(0);
+        }
+
+        /// <summary>A mimic was talking for more than this share of the phrase. A question may overlap with it, a phrase that is kept should not. The microphone is up to 0.4 seconds late.</summary>
+        private bool Echo(float from, float to, float share = 0.33f)
+        {
+            float both = 0f;
+            foreach (var voice in _mimicVoice) both += Mathf.Max(0f, Mathf.Min(to, voice.y + 0.4f) - Mathf.Max(from, voice.x));
+            return both > share * (to - from);
+        }
+
         private void Consider(PlayerAvatar me, Take take)
         {
             if (!take.Whole || me.isDisabled || !SemiFunc.RunIsLevel()) return;
@@ -182,8 +204,9 @@ namespace BorrowMimic
             float quality = Audio.Quality(pcm), end = Time.time - PhrasePause, seconds = (float)pcm.Length / Audio.Rate;
             int start = unchecked(Photon.Pun.PhotonNetwork.ServerTimestamp - (int)(1000f * (PhrasePause + seconds)));
             // A mimic close by may answer it, so the host has to know at once what was said. What happens afterwards does not matter for that.
-            if (quality >= AudibleEnough && Mimic.DisguisedNear(me.transform.position, 10f)) VoiceNet.Instance.SendAsked(me.steamID, start, pcm);
+            if (quality >= AudibleEnough && !Echo(end - seconds, end, 0.8f) && Mimic.DisguisedNear(me.transform.position, 10f)) VoiceNet.Instance.SendAsked(me.steamID, start, pcm);
             if (quality < CleanEnough) return;
+            if (Echo(end - seconds, end)) { Plugin.Log.LogDebug("Phrase dropped: it may be a mimic from the loudspeakers"); return; }
             // Louder or quieter than this player usually is.
             float level = Audio.Level(pcm);
             byte loud = (byte)(_usualLevel <= 0f ? 1 : level > _usualLevel * 1.8f ? 2 : level < _usualLevel * 0.5f ? 0 : 1);
