@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace BorrowMimic
 {
-    [BepInPlugin(Guid, "BorrowMimic-Whisper", "0.3.0")]
+    [BepInPlugin(Guid, "BorrowMimic-Whisper", "0.4.0")]
     [BepInDependency("REPOLib")]
     [BepInIncompatibility("furkansariboga.EchoMimic")] // the same monsters with another voice
     [BepInIncompatibility("asilfurkan.EchoMimic")]
@@ -54,8 +54,8 @@ namespace BorrowMimic
             TalkMax = Config.Bind("Mimic", "TalkIntervalMax", 16f, new ConfigDescription("Longest pause between two phrases of a mimic, in seconds. It stays quiet for longer when nothing fits.", new AcceptableValueRange<float>(2f, 180f)));
             VoiceVolume = Config.Bind("Mimic", "VoiceVolume", 1f, new ConfigDescription("Loudness of the repeated phrases.", new AcceptableValueRange<float>(0f, 2f)));
             UnderstandWords = Config.Bind("Understanding", "UnderstandWords", true, "When you host, a speech recognizer on your own PC writes down what the players say, so mimics answer with fitting phrases and react to words such as 'wait'. Without it they only go by the situation.");
-            DownloadModel = Config.Bind("Understanding", "DownloadModel", true, "Downloads the speech model (490 MB, once, from huggingface.co) the first time you host.");
-            CpuThreads = Config.Bind("Understanding", "CpuThreads", 4, new ConfigDescription("Processor threads the recognizer may use. It runs at low priority.", new AcceptableValueRange<int>(1, 16)));
+            DownloadModel = Config.Bind("Understanding", "DownloadModel", true, "Downloads the speech model (190 MB, once, from huggingface.co) the first time you host.");
+            CpuThreads = Config.Bind("Understanding", "CpuThreads", 4, new ConfigDescription("Processor threads the recognizer may use.", new AcceptableValueRange<int>(1, 16)));
 
             var harmony = new Harmony(Guid);
             harmony.PatchAll(typeof(VoiceCapture.MicPatch));

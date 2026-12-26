@@ -99,6 +99,13 @@ namespace BorrowMimic.AutoTest
                 var player = PlayerAvatar.instance;
                 player.playerHealth.godMode = true;
                 yield return Room(player);
+                if (Environment.GetEnvironmentVariable("BV_FILM") is string film)
+                {
+                    yield return Film(player, film);
+                    Log.LogInfo(_failed == 0 ? "TEST all passed" : $"TEST {_failed} FAILED");
+                    Application.Quit();
+                    yield break;
+                }
                 EnemyDirector.instance.debugSpawnClose = true;
                 if (Environment.GetEnvironmentVariable("BV_LEAVES") == "2")
                 {
@@ -114,8 +121,7 @@ namespace BorrowMimic.AutoTest
                     yield return Home(player, one);
                     }
                 }
-                else
-                yield return Leaves(player);
+                else if (Environment.GetEnvironmentVariable("BV_SHORT") == null) yield return Leaves(player);
                 EnemyDirector.instance.debugSpawnClose = false;
                 if (Environment.GetEnvironmentVariable("BV_LEAVES") != null) { Log.LogInfo($"TEST {_failed} failed, only the leaving"); Application.Quit(); yield break; }
 
@@ -864,6 +870,184 @@ namespace BorrowMimic.AutoTest
                 Log.LogInfo($"TEST room={Photon.Pun.PhotonNetwork.CurrentRoom?.Name} me={Photon.Pun.PhotonNetwork.LocalPlayer.ActorNumber} master={Photon.Pun.PhotonNetwork.MasterClient?.ActorNumber} owner={player.photonView.OwnerActorNr}/{player.photonView.Owner?.ActorNumber}");
             }
 
+            // ---- pictures and sound for a short film (tools/film.py puts them together)
+
+            private class Recorder : MonoBehaviour
+            {
+                internal readonly List<float> Data = new List<float>();
+                internal double First = -1;
+                internal int Channels = 2;
+                private void OnAudioFilterRead(float[] data, int channels)
+                {
+                    if (First < 0) First = Clock();
+                    Channels = channels;
+                    lock (Data) Data.AddRange(data);
+                    Array.Clear(data, 0, data.Length); // nobody has to listen to the test
+                }
+            }
+
+            private static double Clock() => System.Diagnostics.Stopwatch.GetTimestamp() / (double)System.Diagnostics.Stopwatch.Frequency;
+            private bool _filming;
+            private Vector3 _stand;
+
+            private IEnumerator Frames(string folder)
+            {
+                var times = new List<string>();
+                double next = 0;
+                while (_filming)
+                {
+                    yield return new WaitForEndOfFrame();
+                    if (Clock() < next) continue;
+                    next = Clock() + 0.036;
+                    // The window may be covered, so the picture is taken before it gets there.
+                    var main = RenderTextureMain.instance;
+                    main.ChangeResolution(1280f, 720f, 1f);
+                    var image = new Texture2D(main.renderTexture.width, main.renderTexture.height, TextureFormat.RGB24, false);
+                    RenderTexture.active = main.renderTexture;
+                    image.ReadPixels(new Rect(0, 0, image.width, image.height), 0, 0);
+                    RenderTexture.active = null;
+                    string file = $"f{times.Count:00000}.jpg";
+                    times.Add($"{file} {Clock():0.0000}");
+                    var data = image.EncodeToJPG(90);
+                    System.Threading.Tasks.Task.Run(() => File.WriteAllBytes(Path.Combine(folder, file), data));
+                    Destroy(image);
+                }
+                File.WriteAllLines(Path.Combine(folder, "frames.txt"), times);
+            }
+
+            // The player looks at the mimic and walks to _stand. The mimic does nothing of its own, only what it is told.
+            private IEnumerator Hold(Mimic mimic)
+            {
+                var body = PlayerController.instance;
+                while (_filming)
+                {
+                    if (mimic._actor != null && mimic.Disguised)
+                    {
+                        mimic._actor._beside = 0f;
+                        if (mimic._actor.Now != Actor.Phase.Company && mimic._actor.Now != Actor.Phase.Wait) mimic._actor.Meet(PlayerAvatar.instance);
+                        mimic._actor._patience = 999f;
+                        mimic._actor._nextUnder = mimic._actor._nextUnseen = mimic._actor._nextErrand = mimic._actor._nextIdle = Time.time + 99f;
+                        mimic._talkTimer = 30f;
+                        mimic._greet = null;
+                    }
+                    var way = _stand - body.transform.position;
+                    way.y = 0f;
+                    if (way.magnitude > 0.15f) body.rb.position = body.transform.position = body.transform.position + Vector3.ClampMagnitude(way, 2.2f * Time.deltaTime);
+                    CameraAim.Instance.AimTargetSet(mimic.transform.position + Vector3.up * (mimic.Disguised ? 1f : 1.3f), 0.2f, 6f, mimic.gameObject, 100);
+                    yield return null;
+                }
+            }
+
+            /// <summary>A friend's phrases, and somebody asks for them. BV_FILMMIC: folder with f0.wav and so on, the phrases of the friend.</summary>
+            private IEnumerator Film(PlayerAvatar player, string folder)
+            {
+                Directory.CreateDirectory(folder);
+                float end = Time.realtimeSinceStartup + 400f;
+                Log.LogInfo("TEST model there: " + ModelDownload.Complete);
+                float began = Time.realtimeSinceStartup;
+                var microphone = new Microphone();
+                microphone.Start();
+                while (!Listener.Instance.Listens && Time.realtimeSinceStartup < end)
+                {
+                    microphone.Say(Recording(1)); // the recognizer starts with the first phrase
+                    yield return new WaitForSecondsRealtime(12f);
+                }
+                Check($"the recognizer runs, after {Time.realtimeSinceStartup - began:0} s with the download", Listener.Instance.Listens);
+                if (!Listener.Instance.Listens) yield break;
+                VoiceNet.Instance.Forget();
+
+                _bee = StandIn(player, "Deniz", player.transform.position + Vector3.up * 200f, false, 901);
+                int number = 9000;
+                var lines = new[] { ("f0", "Buradayım işte, gel."), ("f1", "Tamam, bekliyorum."), ("f2", "Tamam, geliyorum."), ("f3", "Benim ya, kim olacak?"), ("f4", "Olur, tamam.") };
+                foreach (var (file, text) in lines)
+                {
+                    var pcm = Audio.Trim(Audio.Resample(Microphone.Read48k(Path.Combine(Environment.GetEnvironmentVariable("BV_FILMMIC"), file + ".wav")).ToList(), 48000));
+                    Memory.Add(new Clip { Owner = "Deniz", Number = number++, Seconds = pcm.Length / (float)Audio.Rate, Sound = Audio.Pack(pcm, VoiceNet.SoundBits), Witnesses = new int[0], At = Time.time - 1000f, LastUsed = -9999f,
+                        Scene = new Scene { Before = Cue.Together, During = Cue.Together, Loud = 1 }, Meaning = Words.Understand(text, "tr", false) });
+                }
+                Plugin.TransformAfter.Value = 300f;
+                Plugin.OnlyForm.Value = MimicEnemy.Forms[0];
+
+                int walls = LayerMask.GetMask("Default", "PhysGrabObject", "PhysGrabObjectHinge", "PhysGrabObjectCart", "StaticGrabObject");
+                Func<Vector3, float, float> free = (p, a) =>
+                {
+                    var to = Quaternion.Euler(0f, a, 0f) * Vector3.forward;
+                    float d = Physics.SphereCast(p + Vector3.up * 0.9f, 0.4f, to, out var hit, 9f, walls) ? hit.distance : 9f;
+                    for (float m = 1f; m < d; m += 0.5f) if (!Physics.Raycast(p + to * m + Vector3.up, Vector3.down, 1.4f, walls)) return m - 0.5f;
+                    return d;
+                };
+                var place = SemiFunc.LevelPointsGetAll().Where(p => p && !p.Truck).Select(p => p.transform.position).OrderByDescending(p => Enumerable.Range(0, 24).Max(a => free(p, a * 15f)) + Mathf.Min(1.5f, Enumerable.Range(0, 24).Min(a => free(p, a * 15f)))).First();
+                float angle = Enumerable.Range(0, 24).Select(a => a * 15f).OrderByDescending(a => free(place, a)).First(), far = free(place, angle);
+                var way = Quaternion.Euler(0f, angle, 0f) * Vector3.forward;
+                Log.LogInfo($"TEST place {place}, free {far:0.0} m");
+                var parent = Enemies.SpawnEnemy(EnemyBuilder.Setup, place, Quaternion.identity).First();
+                StartCoroutine(Only(parent));
+                yield return new WaitForSecondsRealtime(1f);
+                var mimic = parent.GetComponentInChildren<Mimic>(true);
+                mimic.Wear(_bee);
+                mimic.Body.Enemy.EnemyTeleported(place);
+                var body = PlayerController.instance;
+                _stand = place + way * Mathf.Min(2.4f, far - 0.3f);
+                body.rb.position = body.transform.position = _stand + Vector3.up * 0.1f;
+                var recorder = FindObjectsByType<AudioListener>(FindObjectsSortMode.None).First(l => l.isActiveAndEnabled).gameObject.AddComponent<Recorder>();
+                AudioListener.volume = 1f;
+                _filming = true;
+                StartCoroutine(Hold(mimic));
+                yield return new WaitForSecondsRealtime(4f);
+                foreach (var material in mimic._copy._materials) if (material && material.HasProperty("_AlbedoColor") && material.name.ToLower().Contains("player")) material.SetColor("_AlbedoColor", new Color(0.1f, 0.45f, 0.9f));
+                StartCoroutine(Frames(folder));
+                yield return new WaitForSecondsRealtime(1f);
+
+                string mic = Environment.GetEnvironmentVariable("BV_TEST_MIC");
+                foreach (var (file, wanted) in new[] { ("mic/tr_ask0", 0), ("mic/tr_ask2", 3), ("mic/tr_ask7", 1), ("mic/tr_ask1", 2), ("set/s26", 4) })
+                {
+                    foreach (var clip in Clips("Deniz")) { clip.LastUsed = -9999f; clip.Uses = 0; }
+                    while (!mimic.Quiet) yield return null;
+                    Played.Clear();
+                    Log.LogInfo($"FILM {Clock():0.000} ask {file}");
+                    microphone.Say(Path.Combine(mic, file + ".wav"));
+                    while (microphone.Busy) yield return null;
+                    float asked = Time.time;
+                    while (Played.Count == 0 && Time.time < asked + 7f) yield return null;
+                    Check($"{file}: '{Played.FirstOrDefault().Clip?.Meaning?.Text}' after {Time.time - asked:0.0} s, wanted '{lines[wanted].Item2}'", Played.Count > 0 && (Played[0].Clip.Number == 9000 + wanted || wanted == 1 && Played[0].Clip.Number == 9004)); // "okay" fits "wait for me"
+                    Log.LogInfo($"FILM {Clock():0.000} " + (Played.Count > 0 ? "say " + lines[Played[0].Clip.Number - 9000].Item2 : "silent"));
+                    if (file.EndsWith("ask7"))
+                    {
+                        yield return new WaitForSecondsRealtime(1.5f);
+                        var at = mimic.transform.position;
+                        _stand = place + way * Mathf.Clamp(far - 2.5f, 2.4f, 6.5f); // the player walks away from it, but it can still hear them
+                        yield return new WaitForSecondsRealtime(4f);
+                        Check($"it waits: {mimic._actor.Now}, moved {Vector3.Distance(at, mimic.transform.position):0.0} m, player {mimic.DistanceTo(player):0.0} m away", mimic._actor.Now == Actor.Phase.Wait && Vector3.Distance(at, mimic.transform.position) < 1f);
+                    }
+                    else if (file.EndsWith("ask1"))
+                    {
+                        float distance = mimic.DistanceTo(player);
+                        yield return new WaitForSecondsRealtime(4f);
+                        _stand = place + way * (far - 0.4f); // makes some room again
+                        Check($"it comes: {distance:0.0} m, then {mimic.DistanceTo(player):0.0} m", mimic.DistanceTo(player) < Mathf.Max(distance - 0.5f, 4.6f));
+                    }
+                    else yield return new WaitForSecondsRealtime(2f);
+                    Log.LogInfo($"FILM {Clock():0.000} end");
+                }
+                Log.LogInfo($"FILM {Clock():0.000} reveal");
+                _stand = mimic.transform.position + way * 3f;
+                mimic.Body.Enter(MimicEnemy.State.Reveal);
+                yield return new WaitForSecondsRealtime(9f);
+                Check("it is a monster", mimic.Body.Revealed);
+                Log.LogInfo($"FILM {Clock():0.000} end");
+                _filming = false;
+                microphone.Stop = true;
+                yield return new WaitForSecondsRealtime(0.5f);
+                Log.LogInfo($"FILM {recorder.First:0.000} sound {AudioSettings.outputSampleRate} {recorder.Channels}");
+                lock (recorder.Data)
+                {
+                    var bytes = new byte[recorder.Data.Count * 4];
+                    Buffer.BlockCopy(recorder.Data.ToArray(), 0, bytes, 0, bytes.Length);
+                    File.WriteAllBytes(Path.Combine(folder, "sound.f32"), bytes);
+                }
+                AudioListener.volume = 0f;
+            }
+
             /// <summary>Feeds recordings to the game's own microphone class in real time, 20 ms at a time, with a little noise.</summary>
             private class Microphone
             {
@@ -894,7 +1078,7 @@ namespace BorrowMimic.AutoTest
                     }
                 }
 
-                private static float[] Read48k(string file)
+                internal static float[] Read48k(string file)
                 {
                     var bytes = File.ReadAllBytes(file);
                     int rate = BitConverter.ToInt32(bytes, 24), at = 12;

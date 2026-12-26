@@ -12,8 +12,8 @@ using UnityEngine;
 namespace BorrowMimic
 {
     /// <summary>
-    /// Unpacks the listening program and fetches the speech model the first time somebody hosts, while the game goes on.
-    /// The model is data, not a program: everything that runs comes with the mod. voice/models.json names the exact version, size and checksum of each file.
+    /// Fetches the speech model the first time somebody hosts, while the game goes on.
+    /// The model is data, not a program: everything that runs comes with the mod. voice/model.json names the exact version, size and checksum of each file.
     /// A download that was cut off goes on where it stopped, also after the game was closed.
     /// </summary>
     internal class ModelDownload : MonoBehaviour
@@ -24,8 +24,7 @@ namespace BorrowMimic
 
         private List<Part> _parts;
         private long _total, _have; // bytes
-        private volatile bool _running, _finished, _stop, _gentle, _unpacking, _failed;
-        private string _archive;
+        private volatile bool _running, _finished, _stop, _gentle;
         private volatile string _problem;
         private bool _told;
         private float _look, _hide;
@@ -33,9 +32,12 @@ namespace BorrowMimic
         /// <summary>Where the model is kept, so that an update of the mod does not delete them.</summary>
         internal static string Folder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BorrowMimicWhisper", "models");
 
+        /// <summary>The file for the recognizer.</summary>
+        internal static string Model => Read()[0].Path;
+
         private static List<Part> Read()
         {
-            var list = JObject.Parse(File.ReadAllText(Path.Combine(Plugin.Folder, "voice", "models.json")))["models"];
+            var list = JObject.Parse(File.ReadAllText(Path.Combine(Plugin.Folder, "voice", "model.json")))["models"];
             return list.Select(m => new Part { Path = Path.Combine(Folder, ((string)m["path"]).Replace('/', Path.DirectorySeparatorChar)), Url = (string)m["url"], Sha = (string)m["sha256"], Size = (long)m["size"] }).ToList();
         }
 
@@ -54,7 +56,6 @@ namespace BorrowMimic
         private void Update()
         {
             _gentle = SemiFunc.RunIsLevel();
-            if (_failed) { _failed = false; _hide = Time.unscaledTime + 30f; }
             if (_finished)
             {
                 _finished = false;
@@ -66,19 +67,24 @@ namespace BorrowMimic
             _look = Time.unscaledTime + 2f;
             if (!Plugin.UnderstandWords.Value || !Plugin.NoticeAnswered.Value || !(PhotonNetwork.InRoom || SemiFunc.RunIsLevel()) || !SemiFunc.IsMasterClientOrSingleplayer()) return;
             _told = true; // one look per start of the game is enough
-            _archive = Listener.NeedsProgram ? Listener.Archive : null;
-            bool models = Listener.NeedsModel && Plugin.DownloadModel.Value;
-            if (_archive == null && !models) return;
+            if (Whisper.MissingRuntime() is string file)
+            {
+                _problem = "needs the Visual C++ runtime from Microsoft, see the log";
+                _hide = Time.unscaledTime + 30f;
+                Plugin.Log.LogWarning($"{file} is missing on this PC, so the mimic does not understand words. Install the Visual C++ runtime (x64) from https://aka.ms/vs/17/release/vc_redist.x64.exe and start the game again.");
+                return;
+            }
+            if (!Listener.NeedsModel || !Plugin.DownloadModel.Value) return;
             try
             {
-                _parts = models ? Read() : new List<Part>();
+                _parts = Read();
                 _total = _parts.Sum(p => p.Size);
                 _have = _parts.Where(Has).Sum(p => p.Size);
                 long missing = _total - _have - _parts.Where(p => !Has(p) && File.Exists(p.Path + ".part")).Sum(p => new FileInfo(p.Path + ".part").Length);
                 Directory.CreateDirectory(Folder);
-                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))).AvailableFreeSpace < missing + 700_000_000L)
+                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(Folder))).AvailableFreeSpace < missing + 300_000_000L)
                 {
-                    _problem = $"needs {missing / 1e9 + 0.7:0.0} GB of free disk space";
+                    _problem = $"needs {missing / 1e9 + 0.3:0.0} GB of free disk space";
                     Plugin.Log.LogWarning("The speech model is not downloaded: not enough free disk space.");
                     _hide = Time.unscaledTime + 30f;
                     return;
@@ -89,33 +95,13 @@ namespace BorrowMimic
                 Plugin.Log.LogWarning("The speech model can not be set up: " + e.Message);
                 return;
             }
-            if (_archive != null) Plugin.Log.LogInfo("Unpacking the listening program into " + VoiceProgram.Folder(_archive, "%LOCALAPPDATA%\\BorrowMimicWhisper"));
-            _unpacking = _archive != null;
-            if (_total > 0) Plugin.Log.LogInfo($"Downloading the speech model from huggingface.co, {(_total - _have) / 1e6:0} MB.");
+            Plugin.Log.LogInfo($"Downloading the speech model from huggingface.co, {(_total - _have) / 1e6:0} MB.");
             _running = true;
             new Thread(Work) { IsBackground = true, Name = "BorrowMimicWhisper download", Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
         }
 
         private void Work()
         {
-            if (_archive != null)
-            {
-                try
-                {
-                    if (Listener.OnMac) Mac.Unpack(Plugin.Folder, _archive, VoiceProgram.Folder(_archive, Listener.Shared), () => _stop);
-                    else VoiceProgram.Unpack(_archive, Listener.Shared);
-                    if (_stop) return;
-                }
-                catch (Exception e)
-                {
-                    Plugin.Log.LogError("The listening program could not be unpacked, so the mimic does not understand words: " + e.Message);
-                    _problem = "the program could not be unpacked, see the log";
-                    _failed = true;
-                    _running = false;
-                    return;
-                }
-                _unpacking = false;
-            }
             int failures = 0;
             foreach (var part in _parts)
             {
@@ -140,8 +126,21 @@ namespace BorrowMimic
                 }
                 if (_stop) return;
             }
+            DropOld();
             _running = false;
             _finished = true;
+        }
+
+        /// <summary>What versions before 0.4.0 kept here: another program and a larger model.</summary>
+        private static void DropOld()
+        {
+            try
+            {
+                var old = Directory.GetDirectories(Path.GetDirectoryName(Folder), "runtime-*").ToList();
+                if (Directory.Exists(Path.Combine(Folder, "whisper-small"))) old.Add(Path.Combine(Folder, "whisper-small"));
+                foreach (var folder in old) Directory.Delete(folder, true);
+            }
+            catch (Exception e) { Plugin.Log.LogDebug("The files of an earlier version could not be deleted: " + e.Message); }
         }
 
         private void Fetch(Part part)
@@ -208,7 +207,7 @@ namespace BorrowMimic
         {
             if (!_running && Time.unscaledTime > _hide) return;
             long have = Interlocked.Read(ref _have);
-            string text = _problem != null ? $"BorrowMimicWhisper understanding: {_problem}" : _unpacking ? "BorrowMimicWhisper understanding: unpacking" : _running
+            string text = _problem != null ? $"BorrowMimicWhisper understanding: {_problem}" : _running
                 ? $"BorrowMimicWhisper understanding: downloading {(_total > 0 ? 100.0 * have / _total : 0):0} %  ({have / 1e6:0} of {_total / 1e6:0} MB)"
                 : "BorrowMimicWhisper understanding: ready";
             float scale = Mathf.Max(1f, Screen.height / 900f);

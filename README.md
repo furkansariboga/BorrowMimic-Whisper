@@ -6,16 +6,16 @@ Then the teammate opens up into one of several monsters and hunts you.
 
 ![Lure climbs out of a teammate](https://raw.githubusercontent.com/furkansariboga/BorrowMimic-Whisper/main/media/lure.jpg)
 
-**Status: early version (0.3.0).** It was tested on one computer in the real game, with a stand-in player and recorded voices.
-Not tested yet: a match between several computers, a live microphone, a Mac, and the whole 490 MB download in one go (a small part of it was). Please report what goes wrong.
+**Status: early version (0.4.0).** It was tested on one computer in the real game, with a stand-in player and recorded voices.
+Not tested yet: a match between several computers with this version, a live microphone, and a Mac. Please report what goes wrong.
 
-This is [BorrowMimic](https://github.com/furkansariboga/BorrowMimic) with a speech recognizer (Whisper), so the mimic understands what you say to it. It is meant for advanced users:
-it is not on Thunderstore, you install it by hand, and updates do not come by themselves. If you are not sure, take [BorrowMimic from Thunderstore](https://thunderstore.io/c/repo/p/asilfurkan/BorrowMimic/).
+This is [BorrowMimic](https://github.com/furkansariboga/BorrowMimic) with a speech recognizer (Whisper), so the mimic understands what you say to it.
+If you do not need that, take [BorrowMimic](https://thunderstore.io/c/repo/p/asilfurkan/BorrowMimic/): it downloads nothing.
 
 > **Install only one of the three mimic mods**: BorrowMimic, BorrowMimic-Whisper or [EchoMimic](https://github.com/furkansariboga/EchoMimic) (new sentences with a copied voice).
 > They have the same monsters. Everybody in the room needs the same one in the same version.
 
-It needs no graphics card. Only whoever hosts gets the speech model (a download of 490 MB, once). Without it the mod works, too, only that the mimic does not understand words.
+It needs no graphics card. Only whoever hosts gets the speech model (a download of 190 MB, once). Without it the mod works, too, only that the mimic does not understand words.
 
 ## The monsters
 
@@ -83,16 +83,13 @@ At the start of a match it has little to say. It says more the more you talk.
 
 **Everybody in the room** does this, with the same version:
 
-1. In r2modman (or another mod manager) make a profile for R.E.P.O. and install [BepInExPack](https://thunderstore.io/c/repo/p/BepInEx/BepInExPack/) and
-   [REPOLib](https://thunderstore.io/c/repo/p/Zehs/REPOLib/). They do not come along by themselves.
+1. Install it with a mod manager such as r2modman. BepInExPack and REPOLib come along with it.
 2. Remove or turn off BorrowMimic and EchoMimic in that profile.
-3. Download `BorrowMimic-Whisper-<version>.zip` from the [releases](https://github.com/furkansariboga/BorrowMimic-Whisper/releases) (140 MB). Do not take "Source code".
-4. Open the profile's folder (r2modman: *Settings > Browse profile folder*) and in it `BepInEx/plugins`. Make a folder `BorrowMimic-Whisper` there.
-5. Open the zip and copy everything that is inside its `plugins` folder into that new folder. `BorrowMimicWhisper.dll`, `forms`, `voice`, `words` and the two `runtime-…` files must lie
-   directly in it. Do not unpack the `runtime-…` files.
-6. Start the game with *Start modded*. The first time, a question in the main menu asks whether the mimic may use your voice.
+3. Start the game with *Start modded*. The first time, a question in the main menu asks whether the mimic may use your voice.
 
-To update, delete the folder `BorrowMimic-Whisper` and repeat steps 3 to 5.
+From GitHub: take `BorrowMimic-Whisper-<version>.zip` from the [releases](https://github.com/furkansariboga/BorrowMimic-Whisper/releases), not "Source code". In r2modman use *Settings > Import local mod*,
+and install [BepInExPack](https://thunderstore.io/c/repo/p/BepInEx/BepInExPack/) and [REPOLib](https://thunderstore.io/c/repo/p/Zehs/REPOLib/) yourself.
+If you installed an earlier version by hand, delete its folder `BorrowMimic-Whisper` in `BepInEx/plugins` first.
 
 Settings are in `BepInEx/config/asilfurkan.BorrowMimicWhisper.cfg`. The host's values count for the whole room. The most important ones:
 
@@ -117,9 +114,11 @@ Joining and hosting work the same way as on Windows. This has not been tried on 
 
 ### The speech recognizer
 
-Only the host needs it, and it sets itself up: the first time you host, the game unpacks the program that comes with the mod and downloads the Whisper model from
-huggingface.co in the background (490 MB, checked with its checksum). Both go to `%LOCALAPPDATA%\BorrowMimicWhisper`; delete that folder when you remove the mod.
-It runs on the processor with low priority, with 4 threads (`CpuThreads`), and needs about 1 GB of memory during a match. `UnderstandWords = false` turns it off, `DownloadModel = false` only the download.
+Only the host needs it, and it sets itself up: the first time you host, the game downloads the Whisper model from huggingface.co in the background
+(190 MB, checked with its checksum) to `%LOCALAPPDATA%\BorrowMimicWhisper`; delete that folder when you remove the mod. The model is data, not a program.
+The recognizer itself is [whisper.cpp](https://github.com/ggml-org/whisper.cpp), unchanged, in the folder `native` of the mod. It runs on the processor with 4 threads (`CpuThreads`)
+and needs about 0.4 GB of memory during a match. It needs the [Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe) from Microsoft, which most PCs with games have;
+if it is missing, the mod says so and works without the recognizer. `UnderstandWords = false` turns it off, `DownloadModel = false` only the download.
 
 ## Privacy
 
@@ -140,7 +139,7 @@ Your voice is personal. Tell the people you play with that this mod records them
 
 Needs the .NET 8 SDK. Set `REPO_GAME_DIR` if the game is not in the default Steam folder. The second line tests the rules that choose a phrase.
 
-The voice program for the package (Python with faster-whisper) is not in the repository. Its parts and their licences are listed in [voice/licences](https://github.com/furkansariboga/BorrowMimic-Whisper/blob/main/voice/licences/README.md).
+The libraries in the folder `native` of the package are not in the repository. Where they come from and their licence: [voice/licences](https://github.com/furkansariboga/BorrowMimic-Whisper/blob/main/voice/licences/README.md).
 
 ## Licence
 
@@ -153,5 +152,5 @@ same licence, keep the author's name and use another name for it.
 - The monsters in `forms` (models, movements, textures and sounds) are original work, generated by our own scripts, and are under the same licence.
 - The repository contains no game files, no files from other mods and no recordings of people.
 - The idea of repeating real recordings at fitting moments is known from other games. No code, files or names of them are used.
-- The code, models, textures and sounds were made with the help of AI tools.
-- Thanks to REPOLib by Zehs, BepInEx, HarmonyX, faster-whisper by SYSTRAN and Whisper by OpenAI.
+- **AI disclosure:** the code, this text, the models, textures and sounds were made with the help of generative AI: Claude Code by Anthropic.
+- Thanks to REPOLib by Zehs, BepInEx, HarmonyX, whisper.cpp by Georgi Gerganov and its contributors, and Whisper by OpenAI.

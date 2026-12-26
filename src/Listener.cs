@@ -3,15 +3,14 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 namespace BorrowMimic
 {
     /// <summary>
-    /// Host only. Runs the speech recognizer as a separate low-priority process on this PC. It writes down what a player says to a mimic,
+    /// Host only. Runs the speech recognizer on a thread of its own, inside the game. It writes down what a player says to a mimic,
     /// so the mimic can answer that, and every phrase that is kept, so the right one can be found later. Without it everything works
     /// as well, only that the mimic does not understand words.
     /// </summary>
@@ -28,21 +27,65 @@ namespace BorrowMimic
         private const int Gap = 4500;            // milliseconds between a question and its answer at most
         private const int MostWaiting = 60;
 
-        private readonly ConcurrentQueue<JObject> _replies = new ConcurrentQueue<JObject>();
+        private class Reply { internal int Id = -1; internal Whisper.Result Heard; internal string Problem; }
+
+        /// <summary>One run of the recognizer, from the first phrase of a match to its end. Everything in here happens on its thread.</summary>
+        private class Worker
+        {
+            private readonly object _lock = new object();
+            private readonly Queue<(int Id, short[] Pcm, string[] Languages, string Expected)> _now = new Queue<(int, short[], string[], string)>(), _later = new Queue<(int, short[], string[], string)>();
+            private bool _stop;
+            internal readonly ConcurrentQueue<Reply> Replies = new ConcurrentQueue<Reply>();
+            internal volatile bool Ready;
+
+            internal Worker(string folder, string model, int threads) =>
+                new Thread(() => Work(folder, model, threads)) { IsBackground = true, Name = "BorrowMimicWhisper listening", Priority = System.Threading.ThreadPriority.BelowNormal }.Start();
+
+            internal void Add(int id, bool now, short[] pcm, string[] languages, string expected)
+            {
+                lock (_lock) { (now ? _now : _later).Enqueue((id, pcm, languages, expected)); Monitor.Pulse(_lock); }
+            }
+
+            /// <summary>It ends after the phrase it is reading and gives its memory back.</summary>
+            internal void Stop() { lock (_lock) { _stop = true; Monitor.Pulse(_lock); } }
+
+            private void Work(string folder, string model, int threads)
+            {
+                Whisper ear = null;
+                try
+                {
+                    ear = new Whisper(folder, model, threads);
+                    Ready = true;
+                    while (true)
+                    {
+                        (int Id, short[] Pcm, string[] Languages, string Expected) next;
+                        lock (_lock)
+                        {
+                            while (!_stop && _now.Count + _later.Count == 0) Monitor.Wait(_lock);
+                            if (_stop) return;
+                            next = (_now.Count > 0 ? _now : _later).Dequeue(); // whatever somebody waits for goes first
+                        }
+                        Replies.Enqueue(new Reply { Id = next.Id, Heard = ear.Listen(next.Pcm, Audio.Rate, next.Languages, next.Expected) });
+                    }
+                }
+                catch (Exception e) { Replies.Enqueue(new Reply { Problem = e.Message }); }
+                finally { ear?.Dispose(); }
+            }
+        }
+
         private readonly Dictionary<int, Job> _jobs = new Dictionary<int, Job>();
         private readonly List<Heard> _heard = new List<Heard>();
         private readonly Dictionary<string, string> _language = new Dictionary<string, string>();
         private readonly List<(Job Job, Task<short[]> Work)> _unpacking = new List<(Job, Task<short[]>)>();
-        private readonly object _starting = new object();
-        private volatile VoiceLink _link;
-        private bool _ready, _broken;
+        private Worker _worker;
+        private bool _told, _broken;
         private int _number, _crashes;
 
         private void Awake() => Instance = this;
         private void OnApplicationQuit() => Stop();
 
         /// <summary>The recognizer runs, so the answer can depend on what was said.</summary>
-        internal bool Listens => _ready;
+        internal bool Listens => _worker != null && _worker.Ready;
 
         /// <summary>A mimic is near: this may be meant for it. start: in milliseconds of the room's clock.</summary>
         internal void Ask(string player, int start, short[] pcm) => Take(new Job { Player = player, Start = start, Pcm = pcm, Now = true });
@@ -60,8 +103,8 @@ namespace BorrowMimic
         private void Take(Job job)
         {
             if (!Plugin.UnderstandWords.Value || _broken) return;
-            if (_link == null) Begin();
-            if (_link == null || (!job.Now && _jobs.Count + _unpacking.Count >= MostWaiting)) return;
+            if (_worker == null) Begin();
+            if (_worker == null || (!job.Now && _jobs.Count + _unpacking.Count >= MostWaiting)) return;
             job.Asked = Time.time;
             if (job.Pcm != null) Send(job);
             else _unpacking.Add((job, Task.Run(() => Audio.Unpack(job.Sound))));
@@ -72,56 +115,44 @@ namespace BorrowMimic
             // Too short to tell the language: trust what is known about this player.
             _language.TryGetValue(job.Player, out var known);
             job.LanguageKnown = known != null && job.Pcm.Length < 2 * Audio.Rate;
-            var bytes = new byte[job.Pcm.Length * 2];
-            Buffer.BlockCopy(job.Pcm, 0, bytes, 0, bytes.Length);
             job.Seconds = (float)job.Pcm.Length / Audio.Rate;
             int id = _number++;
             _jobs[id] = job;
-            _link.Send(JsonConvert.SerializeObject(new { op = "listen", id, now = job.Now, pcm = Convert.ToBase64String(bytes), langs = job.LanguageKnown ? new[] { known } : Words.Languages, expected = known }));
+            _worker.Add(id, job.Now, job.Pcm, job.LanguageKnown ? new[] { known } : Words.Languages, known);
             job.Pcm = null;
             job.Sound = null;
         }
 
         private void Update()
         {
-            while (_replies.TryDequeue(out var reply)) Handle(reply);
+            while (_worker != null && _worker.Replies.TryDequeue(out var reply)) Handle(reply);
+            if (!_told && Listens) { _told = true; Plugin.Log.LogInfo("The speech recognizer is ready."); }
             for (int i = 0; i < _unpacking.Count; i++)
             {
                 var (job, work) = _unpacking[i];
                 if (!work.IsCompleted) continue;
                 _unpacking.RemoveAt(i--);
-                if (work.IsFaulted || _link == null) continue;
+                if (work.IsFaulted || _worker == null) continue;
                 job.Pcm = work.Result;
                 Send(job);
             }
         }
 
-        private void Handle(JObject reply)
+        private void Handle(Reply reply)
         {
-            switch ((string)reply["event"])
+            if (reply.Problem == null)
             {
-                case "ready":
-                    _ready = true;
-                    Plugin.Log.LogInfo("The speech recognizer is ready.");
-                    break;
-                case "heard":
-                    if (!_jobs.TryGetValue((int)reply["id"], out var job)) break; // the player has left
-                    _jobs.Remove((int)reply["id"]);
-                    Understood(job, (string)reply["text"], (string)reply["lang"], (float)reply["sure"], (bool)reply["laugh"]);
-                    break;
-                case "error":
-                    Plugin.Log.LogWarning("Speech recognizer: " + reply["message"]);
-                    if ((bool?)reply["fatal"] == true) _broken = true;
-                    break;
-                case "exit":
-                    bool again = !_broken && _crashes++ < 2;
-                    _link = null;
-                    _ready = false;
-                    _jobs.Clear();
-                    _broken = !again;
-                    Plugin.Log.LogWarning("The speech recognizer stopped." + (again ? " It starts again with the next phrase." : " Mimics go by the situation only."));
-                    break;
+                if (!_jobs.TryGetValue(reply.Id, out var job)) return; // the player has left
+                _jobs.Remove(reply.Id);
+                Understood(job, reply.Heard.Text, reply.Heard.Language, reply.Heard.Sure, reply.Heard.Laugh);
+                return;
             }
+            bool again = Listens && _crashes++ < 2; // one that did not even start will not do so next time
+            _worker = null;
+            _told = false;
+            _jobs.Clear();
+            _broken = !again;
+            Plugin.Log.LogWarning("The speech recognizer stopped: " + reply.Problem + (again ? ". It starts again with the next phrase." : ". Mimics go by the situation only."));
         }
 
         private void Understood(Job job, string text, string language, float sure, bool laugh)
@@ -151,60 +182,32 @@ namespace BorrowMimic
                 }
         }
 
-        // ---- the program
+        // ---- the recognizer
 
-        internal static readonly bool OnMac = Mac.Host() == "Darwin";
-        internal static string Shared => Path.GetDirectoryName(ModelDownload.Folder);
-        internal static string Archive => VoiceProgram.Archive(Plugin.Folder, OnMac);
-        internal static string Python => Archive is string packed ? Path.Combine(VoiceProgram.Folder(packed, Shared), OnMac ? Path.Combine("bin", "python3.12") : "python.exe") : null;
-        private static string Model => Path.Combine(ModelDownload.Folder, "whisper-small");
+        private static string Libraries => Path.Combine(Plugin.Folder, "native");
 
-        /// <summary>The listening program has to be unpacked.</summary>
-        internal static bool NeedsProgram => Archive != null && !File.Exists(Python);
-        internal static bool NeedsModel => Archive != null && !ModelDownload.Complete;
+        internal static bool NeedsModel => !ModelDownload.Complete;
 
-        /// <summary>The program and the model have arrived.</summary>
+        /// <summary>The model has arrived.</summary>
         internal void Retry()
         {
             _broken = false;
             _crashes = 0;
-            if (_link == null) Begin();
+            if (_worker == null) Begin();
         }
 
         private void Begin()
         {
             if (!Plugin.UnderstandWords.Value) return;
-            if (Archive == null || NeedsProgram || NeedsModel)
+            bool missing = !File.Exists(Path.Combine(Libraries, "whisper.dll"));
+            if (!missing && Whisper.MissingRuntime() != null) { _broken = true; return; } // ModelDownload has told it
+            if (missing || NeedsModel)
             {
                 _broken = true; // until the download calls Retry
-                Plugin.Log.LogInfo(Archive == null ? "The listening program is missing in the mod's folder. Mimics go by the situation only." : "The speech model is not here yet. Until then mimics go by the situation only.");
+                Plugin.Log.LogInfo(missing ? "The folder 'native' is missing in the mod's folder. Mimics go by the situation only." : "The speech model is not here yet. Until then mimics go by the situation only.");
                 return;
             }
-            try
-            {
-                lock (_starting)
-                    _link = OnMac
-                        ? Mac.Start(Plugin.Folder, Python, Model, Plugin.CpuThreads.Value, Received, Ended)
-                        : VoiceLink.Windows(Python, $"-I \"{Path.Combine(Plugin.Folder, "voice", "listener.py")}\" --model \"{Model}\" --threads {Plugin.CpuThreads.Value}", Plugin.Folder, Received, Ended);
-            }
-            catch (Exception e)
-            {
-                _broken = true;
-                Plugin.Log.LogError("The speech recognizer did not start: " + e.Message);
-            }
-        }
-
-        // Other threads. The lock waits until _link is set, so a program that ends at once is noticed.
-        private void Received(VoiceLink link, string text)
-        {
-            var reply = JObject.Parse(text);
-            lock (_starting) if (link == _link) _replies.Enqueue(reply);
-        }
-
-        private void Ended(VoiceLink link, string problem)
-        {
-            if (problem != null) Plugin.Log.LogWarning("Speech recognizer: " + problem);
-            lock (_starting) if (link == _link) _replies.Enqueue(new JObject { ["event"] = "exit" });
+            _worker = new Worker(Libraries, ModelDownload.Model, Plugin.CpuThreads.Value);
         }
 
         /// <summary>The player has left or does not want to be imitated any more.</summary>
@@ -216,18 +219,17 @@ namespace BorrowMimic
             foreach (int id in _jobs.Where(j => j.Value.Player == player).Select(j => j.Key).ToList()) _jobs.Remove(id);
         }
 
-        /// <summary>The match is over. The program ends, too, and frees its memory.</summary>
+        /// <summary>The match is over. The recognizer ends, too, and frees its memory.</summary>
         internal void Stop()
         {
-            _link?.Close();
-            _link = null;
-            _ready = _broken = false;
+            _worker?.Stop();
+            _worker = null;
+            _told = _broken = false;
             _crashes = 0;
             _jobs.Clear();
             _heard.Clear();
             _language.Clear();
             _unpacking.Clear();
-            while (_replies.TryDequeue(out _)) { }
         }
     }
 }

@@ -1,6 +1,6 @@
 {
     "name": "BorrowMimicWhisper",
-    "version_number": "0.3.0",
+    "version_number": "0.4.0",
     "website_url": "https://github.com/furkansariboga/BorrowMimic-Whisper",
     "description": "A fake teammate that looks like one of you and understands what you say and answers with what your friend really said. Then it opens up into a monster. Everybody needs it.",
     "dependencies": [

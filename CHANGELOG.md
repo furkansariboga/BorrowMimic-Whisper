@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- The speech recognizer runs inside the game now (whisper.cpp). There is no Python program any more and nothing to unpack.
+- The speech model is smaller: a download of 190 MB instead of 490 MB. The files of earlier versions are deleted after that.
+- It needs less memory, about 0.4 GB instead of 1 GB.
+- A Mac with CrossOver needs no special files any more (not tried on a real Mac yet).
+
 ## 0.3.0
 
 - Mimics are rarer. The first level of a run always has one (`FirstLevel`). On later levels the game draws it with the same chance as any other big monster. `LevelChance` is gone.
